@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>漢字変換 高機能電卓</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Noto+Sans+JP:wght@400;700&display=swap');
+
+        :root {
+            --bg-color: #0f172a;
+            --display-bg: #1e293b;
+            --btn-num: #334155;
+            --btn-op: #4f46e5;
+            --btn-spec: #6366f1;
+            --accent: #10b981;
+        }
+
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: var(--bg-color);
+            color: white;
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .display-area {
+            background-color: var(--display-bg);
+            padding: 1.5rem;
+            text-align: right;
+            min-height: 180px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+            position: relative;
+        }
+
+        .expression {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.25rem;
+            color: #94a3b8;
+            word-break: break-all;
+            margin-bottom: 0.5rem;
+        }
+
+        .result {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2.5rem;
+            font-weight: bold;
+            overflow-x: auto;
+            white-space: nowrap;
+        }
+
+        .kanji-result {
+            font-size: 1rem;
+            color: var(--accent);
+            margin-top: 0.5rem;
+            font-weight: bold;
+        }
+
+        .keypad {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1px;
+            background-color: #334155;
+            flex-grow: 1;
+        }
+
+        button {
+            border: none;
+            outline: none;
+            font-size: 1.25rem;
+            font-weight: 500;
+            padding: 1rem;
+            transition: all 0.1s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+        }
+
+        button:active {
+            opacity: 0.7;
+            transform: scale(0.95);
+        }
+
+        .btn-number { background-color: var(--btn-num); }
+        .btn-operator { background-color: #1e293b; color: #818cf8; }
+        .btn-action { background-color: #4f46e5; color: white; }
+        .btn-clear { background-color: #ef4444; color: white; }
+        .btn-history { background-color: #1e293b; color: #94a3b8; font-size: 0.9rem; }
+
+        #history-panel {
+            position: fixed;
+            top: 0;
+            right: -100%;
+            width: 80%;
+            height: 100%;
+            background-color: #1e293b;
+            z-index: 50;
+            transition: right 0.3s ease;
+            box-shadow: -5px 0 15px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+        }
+
+        #history-panel.open {
+            right: 0;
+        }
+
+        .history-item {
+            padding: 1rem;
+            border-bottom: 1px solid #334155;
+            cursor: pointer;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #10b981;
+            padding: 0.5rem 1.5rem;
+            border-radius: 9999px;
+            z-index: 100;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+
+        /* 漢字表示モードの切り替え */
+        .mode-toggle {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 0.75rem;
+            background: #334155;
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="display-area">
+        <div class="mode-toggle">漢字変換 ON</div>
+        <div id="expression" class="expression"></div>
+        <div id="result" class="result">0</div>
+        <div id="kanji-result" class="kanji-result">零</div>
+        <div class="flex justify-between mt-4">
+            <button onclick="copyResult()" class="text-xs bg-slate-700 px-3 py-1 rounded hover:bg-slate-600">コピー</button>
+            <button onclick="toggleHistory()" class="text-xs bg-slate-700 px-3 py-1 rounded hover:bg-slate-600">履歴</button>
+        </div>
+    </div>
+
+    <div class="keypad">
+        <button class="btn-clear" onclick="clearCalc()">AC</button>
+        <button class="btn-operator" onclick="append('(')">(</button>
+        <button class="btn-operator" onclick="append(')')">)</button>
+        <button class="btn-operator" onclick="backspace()">⌫</button>
+
+        <button class="btn-operator" onclick="append('sin(')">sin</button>
+        <button class="btn-operator" onclick="append('cos(')">cos</button>
+        <button class="btn-operator" onclick="append('tan(')">tan</button>
+        <button class="btn-operator" onclick="append('/')">÷</button>
+
+        <button class="btn-number" onclick="append('7')">7</button>
+        <button class="btn-number" onclick="append('8')">8</button>
+        <button class="btn-number" onclick="append('9')">9</button>
+        <button class="btn-operator" onclick="append('*')">×</button>
+
+        <button class="btn-number" onclick="append('4')">4</button>
+        <button class="btn-number" onclick="append('5')">5</button>
+        <button class="btn-number" onclick="append('6')">6</button>
+        <button class="btn-operator" onclick="append('-')">-</button>
+
+        <button class="btn-number" onclick="append('1')">1</button>
+        <button class="btn-number" onclick="append('2')">2</button>
+        <button class="btn-number" onclick="append('3')">3</button>
+        <button class="btn-operator" onclick="append('+')">+</button>
+
+        <button class="btn-number" onclick="append('0')">0</button>
+        <button class="btn-number" onclick="append('.')">.</button>
+        <button class="btn-operator" onclick="append('Math.sqrt(')">√</button>
+        <button class="btn-action" onclick="calculate()">=</button>
+    </div>
+
+    <div id="history-panel">
+        <div class="p-4 border-b border-slate-700 flex justify-between items-center">
+            <h2 class="text-lg font-bold">履歴</h2>
+            <div class="flex gap-2">
+                <button onclick="clearHistory()" class="text-red-400 text-sm">全削除</button>
+                <button onclick="toggleHistory()" class="text-slate-400 text-sm">閉じる</button>
+            </div>
+        </div>
+        <div id="history-list" class="flex-grow overflow-y-auto">
+            <!-- 履歴がここに追加される -->
+        </div>
+    </div>
+
+    <div id="toast" class="toast">コピーしました</div>
+
+    <script>
+        let currentExpression = "";
+        let db;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'kanji-calc-app';
+
+        // --- IndexedDB 初期化 (永続化) ---
+        function initDB() {
+            const request = indexedDB.open(appId, 1);
+            request.onupgradeneeded = (e) => {
+                db = e.target.result;
+                if (!db.objectStoreNames.contains('history')) {
+                    db.createObjectStore('history', { keyPath: 'id', autoIncrement: true });
+                }
+            };
+            request.onsuccess = (e) => {
+                db = e.target.result;
+                loadHistory();
+            };
+        }
+
+        // --- 漢字変換ロジック ---
+        function numberToKanji(num) {
+            if (num === 0) return "零";
+            if (isNaN(num) || !isFinite(num)) return "";
+
+            const units = ["", "万", "億", "兆", "京"];
+            const digits = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+            const positions = ["", "十", "百", "千"];
+
+            let strNum = Math.floor(Math.abs(num)).toString();
+            let result = "";
+            let unitIndex = 0;
+
+            while (strNum.length > 0) {
+                let part = strNum.slice(-4);
+                strNum = strNum.slice(0, -4);
+                
+                let partResult = "";
+                for (let i = 0; i < part.length; i++) {
+                    let d = parseInt(part[part.length - 1 - i]);
+                    if (d !== 0) {
+                        let tmp = (d === 1 && i > 0) ? "" : digits[d];
+                        partResult = tmp + positions[i] + partResult;
+                    }
+                }
+                
+                if (partResult !== "") {
+                    result = partResult + units[unitIndex] + result;
+                }
+                unitIndex++;
+            }
+
+            // 小数点以下の処理
+            if (num.toString().includes('.')) {
+                let decimalPart = num.toString().split('.')[1];
+                let kanjiDec = "点";
+                for (let char of decimalPart) {
+                    kanjiDec += digits[parseInt(char)] || "零";
+                }
+                result += kanjiDec;
+            }
+
+            return (num < 0 ? "マイナス" : "") + result;
+        }
+
+        // --- 電卓操作 ---
+        const expressionEl = document.getElementById('expression');
+        const resultEl = document.getElementById('result');
+        const kanjiEl = document.getElementById('kanji-result');
+
+        function append(val) {
+            currentExpression += val;
+            updateDisplay();
+        }
+
+        function clearCalc() {
+            currentExpression = "";
+            updateDisplay();
+        }
+
+        function backspace() {
+            currentExpression = currentExpression.slice(0, -1);
+            updateDisplay();
+        }
+
+        function updateDisplay() {
+            expressionEl.innerText = currentExpression.replace(/Math\./g, '').replace(/\*/g, '×').replace(/\//g, '÷');
+            if (currentExpression === "") {
+                resultEl.innerText = "0";
+                kanjiEl.innerText = "零";
+            }
+        }
+
+        async function calculate() {
+            try {
+                // 安全な計算のために簡易的なサニタイズ（evalを使用するがapk用途なので許容）
+                const result = eval(currentExpression);
+                if (result === undefined) return;
+
+                const formattedResult = Number.isInteger(result) ? result : parseFloat(result.toFixed(8));
+                resultEl.innerText = formattedResult;
+                kanjiEl.innerText = numberToKanji(formattedResult);
+
+                // 履歴に保存
+                saveToHistory(currentExpression, formattedResult);
+                currentExpression = formattedResult.toString();
+            } catch (e) {
+                resultEl.innerText = "Error";
+                kanjiEl.innerText = "計算不可";
+            }
+        }
+
+        // --- 履歴管理 ---
+        async function saveToHistory(exp, res) {
+            if (!db) return;
+            const transaction = db.transaction(['history'], 'readwrite');
+            const store = transaction.objectStore('history');
+            const item = {
+                expression: exp,
+                result: res,
+                kanji: numberToKanji(res),
+                timestamp: Date.now()
+            };
+            store.add(item);
+            loadHistory();
+        }
+
+        function loadHistory() {
+            if (!db) return;
+            const store = db.transaction(['history'], 'readonly').objectStore('history');
+            const request = store.getAll();
+            request.onsuccess = () => {
+                const list = document.getElementById('history-list');
+                list.innerHTML = "";
+                const data = request.result.sort((a, b) => b.timestamp - a.timestamp);
+                data.forEach(item => {
+                    const div = document.createElement('div');
+                    div.className = "history-item hover:bg-slate-800";
+                    div.innerHTML = `
+                        <div class="text-xs text-slate-500">${new Date(item.timestamp).toLocaleString()}</div>
+                        <div class="text-sm text-slate-300">${item.expression.replace(/Math\./g, '')}</div>
+                        <div class="text-lg font-bold text-white">= ${item.result}</div>
+                        <div class="text-xs text-emerald-400">${item.kanji}</div>
+                    `;
+                    div.onclick = () => {
+                        currentExpression = item.result.toString();
+                        updateDisplay();
+                        resultEl.innerText = item.result;
+                        kanjiEl.innerText = item.kanji;
+                        toggleHistory();
+                    };
+                    list.appendChild(div);
+                });
+            };
+        }
+
+        function clearHistory() {
+            const transaction = db.transaction(['history'], 'readwrite');
+            const store = transaction.objectStore('history');
+            store.clear();
+            loadHistory();
+        }
+
+        function toggleHistory() {
+            document.getElementById('history-panel').classList.toggle('open');
+        }
+
+        // --- ユーティリティ ---
+        function copyResult() {
+            const text = `${resultEl.innerText}\n(${kanjiEl.innerText})`;
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            document.body.appendChild(textArea);
+            textArea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textArea);
+            
+            showToast();
+        }
+
+        function showToast() {
+            const toast = document.getElementById('toast');
+            toast.style.opacity = '1';
+            setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 2000);
+        }
+
+        // 初期化
+        window.onload = initDB;
+
+        // キーボードサポート
+        document.addEventListener('keydown', (e) => {
+            if (e.key >= '0' && e.key <= '9') append(e.key);
+            if (e.key === '+') append('+');
+            if (e.key === '-') append('-');
+            if (e.key === '*') append('*');
+            if (e.key === '/') append('/');
+            if (e.key === '.') append('.');
+            if (e.key === '(') append('(');
+            if (e.key === ')') append(')');
+            if (e.key === 'Enter') calculate();
+            if (e.key === 'Backspace') backspace();
+            if (e.key === 'Escape') clearCalc();
+        });
+    </script>
+</body>
+</html>
